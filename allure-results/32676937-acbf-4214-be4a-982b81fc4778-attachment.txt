@@ -1,0 +1,1 @@
+Response model is None (negative/empty contract endpoint). Skip model validation.
