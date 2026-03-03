@@ -1,4 +1,5 @@
 from src.main.api.foundation.endpoint import Endpoint
+from src.main.api.foundation.requesters.crud_requester import CrudRequester
 from src.main.api.foundation.requesters.validate_crud_requester import ValidateCrudRequester
 from src.main.api.models.create_user_request import CreateUserRequest
 from src.main.api.models.deposit_request import DepositRequest
@@ -29,6 +30,14 @@ class UserSteps(BaseSteps):
             self._auth(user),
             Endpoint.CREATE_ACCOUNT,
             ResponseSpecs.request_created()
+        ).post()
+
+
+    def create_account_fail(self, user: CreateUserRequest, expected_statuses: Iterable[HTTPStatus]) -> None:
+        ValidateCrudRequester(
+            self._auth(user),
+            Endpoint.CREATE_ACCOUNT,
+            self._status_spec(expected_statuses)
         ).post()
 
     def deposit(self, user: CreateUserRequest, account_id: int, amount: float):
@@ -99,26 +108,59 @@ class UserSteps(BaseSteps):
             self._status_spec(expected_statuses)
         ).post(DepositRequest(accountId=account_id, amount=amount))
 
+    def _post_raw(self, user, endpoint, model):
+        requester = CrudRequester(
+            request_spec=RequestSpecs.auth_headers(user.username, user.password),
+            endpoint=endpoint,
+            response_spec=lambda r: r  # no-op, проверим сами
+        )
+        return requester.post(model)
+
     def transfer_fail(
+        self,
+        user: CreateUserRequest,
+        from_account_id: int,
+        to_account_id: int,
+        amount: float,
+        expected_statuses: Iterable[HTTPStatus],
+    ) -> None:
+        ValidateCrudRequester(
+            self._auth(user),
+            Endpoint.ACCOUNT_TRANSFER,
+            self._status_spec(expected_statuses),
+        ).post(
+            TransferRequest(
+                fromAccountId=from_account_id,
+                toAccountId=to_account_id,
+                amount=amount,
+            )
+        )
+
+
+    def transfer_acl_fail(
             self,
             user: CreateUserRequest,
             from_account_id: int,
             to_account_id: int,
             amount: float,
-            expected_statuses: Iterable[HTTPStatus],
     ) -> None:
-        return ValidateCrudRequester(
-            self._auth(user),
-            Endpoint.ACCOUNT_TRANSFER,
-            self._status_spec(expected_statuses)
-        ).post(TransferRequest(fromAccountId=from_account_id, toAccountId=to_account_id, amount=amount))
+        # ACL: допустимо 403 или 404 (не палим существование чужого аккаунта)
+        return self.transfer_fail(
+            user=user,
+            from_account_id=from_account_id,
+            to_account_id=to_account_id,
+            amount=amount,
+            expected_statuses=[HTTPStatus.FORBIDDEN, HTTPStatus.NOT_FOUND],
+        )
 
-    def credit_request_fail(self, user, account_id: int, amount: float, term_months: int, expected_statuses):
-        return ValidateCrudRequester(
-            self._auth(user),
-            Endpoint.CREDIT_REQUEST_FAIL,
-            self._status_spec(expected_statuses)
-        ).post(CreditRequest(accountId=account_id, amount=amount, termMonths=term_months))
+    def credit_request_fail(self, user, account_id: int, amount: float, term_months: int, expected_statuses: Iterable[HTTPStatus]):
+        response = self._post_raw(
+            user,
+            Endpoint.CREDIT_REQUEST,
+            CreditRequest(accountId=account_id, amount=amount, termMonths=term_months)
+        )
+        assert response.status_code in [s.value for s in expected_statuses], response.text
+        return response
 
     def credit_repay_fail(
             self,
@@ -145,3 +187,62 @@ class UserSteps(BaseSteps):
             ]
         )
 
+
+    def transfer_forbidden(
+            self,
+            user: CreateUserRequest,
+            from_account_id: int,
+            to_account_id: int,
+            amount: float,
+    ) -> None:
+        return ValidateCrudRequester(
+            self._auth(user),
+            Endpoint.ACCOUNT_TRANSFER,
+            ResponseSpecs.request_status_in(HTTPStatus.FORBIDDEN, HTTPStatus.NOT_FOUND),
+        ).post(
+            TransferRequest(
+                fromAccountId=from_account_id,
+                toAccountId=to_account_id,
+                amount=amount,
+            )
+        )
+
+    def create_account_conflict(self, user):
+        return ValidateCrudRequester(
+            self._auth(user),
+            Endpoint.CREATE_ACCOUNT_CONFLICT,
+            ResponseSpecs.request_conflict(),
+        ).post()
+
+
+    def credit_request_forbidden(
+        self,
+        user: CreateUserRequest,
+        account_id: int,
+        amount: float,
+        term_months: int,
+    ) -> None:
+        ValidateCrudRequester(
+            self._auth(user),
+            Endpoint.CREDIT_REQUEST,
+            ResponseSpecs.request_forbidden(),
+        ).post(CreditRequest(accountId=account_id, amount=amount, termMonths=term_months))
+
+
+    def credit_request_second_active_fail(
+        self,
+        user: CreateUserRequest,
+        account_id: int,
+        amount: float,
+        term_months: int,
+    ) -> None:
+        ValidateCrudRequester(
+            self._auth(user),
+            Endpoint.CREDIT_REQUEST,
+            self._status_spec([
+                HTTPStatus.CONFLICT,
+                HTTPStatus.BAD_REQUEST,
+                HTTPStatus.UNPROCESSABLE_ENTITY,
+                HTTPStatus.NOT_FOUND,
+            ]),
+        ).post(CreditRequest(accountId=account_id, amount=amount, termMonths=term_months))

@@ -1,3 +1,5 @@
+from typing import Iterable
+
 from requests import Response
 from http import HTTPStatus
 
@@ -66,6 +68,9 @@ class ResponseSpecs:
 
     @staticmethod
     def request_status_in(*statuses: HTTPStatus):
+        allowed = {s.value if isinstance(s, HTTPStatus) else int(s) for s in statuses}
+
         def confirm(response: Response):
-            assert response.status_code in statuses, response.text
+            assert response.status_code in allowed, response.text
+
         return confirm

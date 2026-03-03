@@ -1,0 +1,1 @@
+{"id":823,"number":"4522974","balance":1500,"transactions":[{"transactionId":589,"type":"transfer_out","amount":-500,"fromAccountId":823,"toAccountId":824,"createdAt":"2026-03-03 16:56:53","creditId":null},{"transactionId":588,"type":"deposit","amount":2000,"fromAccountId":null,"toAccountId":823,"createdAt":"2026-03-03 16:56:52","creditId":null}]}
