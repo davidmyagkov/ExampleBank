@@ -1,1 +1,0 @@
-Validated response model: CreditRequestResponse

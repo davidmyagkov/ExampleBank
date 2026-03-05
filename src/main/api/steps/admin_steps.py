@@ -1,3 +1,5 @@
+from http import HTTPStatus
+
 from src.main.api.foundation.requesters.crud_requester import CrudRequester
 from src.main.api.foundation.requesters.validate_crud_requester import ValidateCrudRequester
 from src.main.api.generators.model_generator import RandomModelGenerator
@@ -11,22 +13,45 @@ from src.main.api.foundation.endpoint import Endpoint
 
 
 class AdminSteps(BaseSteps):
-    def create_user(self, create_user_request: CreateUserRequest):
-        response = ValidateCrudRequester(
-            RequestSpecs.auth_headers(username="admin", password="123456"),
-            Endpoint.ADMIN_CREATE_USER,
-            ResponseSpecs.request_ok()
-        ).post(create_user_request)
 
-        self.created_obj.append(response)
-        return response
+    def _post_admin_raw(self, endpoint, model):
+        return CrudRequester(
+            request_spec=RequestSpecs.auth_headers(username="admin", password="123456"),
+            endpoint=endpoint,
+            response_spec=lambda r: r,
+        ).post(model)
+
+    def _admin_login_refresh(self):
+        self.login_user(LoginUserRequest(username="admin", password="123456"))
+
+    def create_user(self, create_user_request: CreateUserRequest):
+        response = self._post_admin_raw(Endpoint.ADMIN_CREATE_USER, create_user_request)
+
+        if response.status_code == HTTPStatus.UNAUTHORIZED:
+            self._admin_login_refresh()
+            response = self._post_admin_raw(Endpoint.ADMIN_CREATE_USER, create_user_request)
+
+        assert response.status_code == HTTPStatus.OK, response.text
+        created = Endpoint.ADMIN_CREATE_USER.value.response_model.model_validate(response.json())
+
+        self.created_obj.append(created)
+        return created
 
     def delete_user(self, user_id: int):
-        CrudRequester(
+        response = CrudRequester(
             RequestSpecs.auth_headers(username="admin", password="123456"),
             Endpoint.ADMIN_DELETE_USER,
-            ResponseSpecs.request_ok()
+            response_spec=lambda r: r,  # проверим сами, чтобы перехватить 401
         ).delete(user_id)
+
+        if response.status_code == HTTPStatus.UNAUTHORIZED:
+            response = CrudRequester(
+                RequestSpecs.auth_headers(username="admin", password="123456"),
+                Endpoint.ADMIN_DELETE_USER,
+                response_spec=lambda r: r,
+            ).delete(user_id)
+
+        ResponseSpecs.request_ok()(response)
 
     def create_invalid_user(self, create_user_request: CreateUserRequest):
         CrudRequester(
