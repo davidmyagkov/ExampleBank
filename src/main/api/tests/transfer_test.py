@@ -42,32 +42,33 @@ class TestTransfer:
     def test_transfer_between_own_accounts(self, api_manager, create_user_request):
         user = create_user_request
 
+        deposit_amount = 2000
+        transfer_amount = 500
+
         source_account = api_manager.user_steps.create_account(user)
         target_account = api_manager.user_steps.create_account(user)
 
-        api_manager.user_steps.deposit(user, source_account.id, 2000)
-        api_manager.user_steps.transfer(user, source_account.id, target_account.id, 500)
+        api_manager.user_steps.deposit(user, source_account.id, deposit_amount)
+        api_manager.user_steps.transfer(user, source_account.id, target_account.id, transfer_amount)
 
-        source_account_transactions = api_manager.user_steps.get_transactions(user, source_account.id)
-        target_account_transactions = api_manager.user_steps.get_transactions(user, target_account.id)
+        source_history = api_manager.user_steps.get_transactions(user, source_account.id)
+        target_history = api_manager.user_steps.get_transactions(user, target_account.id)
 
-        assert source_account_transactions.balance == 1500
-        assert target_account_transactions.balance == 500
+        assert source_history.balance == deposit_amount - transfer_amount
+        assert target_history.balance == transfer_amount
 
-        api_manager.user_steps.assert_transaction(
-            user=user,
-            account_id=source_account.id,
+        api_manager.user_steps.assert_transaction_in_history(
+            transactions_response=source_history,
             transaction_type="transfer_out",
-            amount=-500,  #списание в истории отрицательное
+            amount=-transfer_amount,  # списание в истории отрицательное
             from_account_id=source_account.id,
             to_account_id=target_account.id,
         )
 
-        api_manager.user_steps.assert_transaction(
-            user=user,
-            account_id=target_account.id,
+        api_manager.user_steps.assert_transaction_in_history(
+            transactions_response=target_history,
             transaction_type="transfer_in",
-            amount=500,
+            amount=transfer_amount,
             from_account_id=source_account.id,
             to_account_id=target_account.id,
         )

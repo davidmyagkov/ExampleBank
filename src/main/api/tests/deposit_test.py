@@ -21,16 +21,16 @@ class TestDeposit:
         user = create_user_request
         account = api_manager.user_steps.create_account(user)
 
-        api_manager.user_steps.deposit(user, account.id, 1000)
+        deposit_amount = 1000
+        api_manager.user_steps.deposit(user, account.id, deposit_amount)
 
-        transaction = api_manager.user_steps.get_transactions(user, account.id)
-        assert transaction.balance == 1000
+        history = api_manager.user_steps.get_transactions(user, account.id)
+        assert history.balance == deposit_amount
 
-        api_manager.user_steps.assert_transaction(
-            user=user,
-            account_id=account.id,
+        api_manager.user_steps.assert_transaction_in_history(
+            transactions_response=history,
             transaction_type="deposit",
-            amount=1000,
+            amount=deposit_amount,
             to_account_id=account.id,
         )
 
