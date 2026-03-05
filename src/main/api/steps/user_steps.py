@@ -246,3 +246,41 @@ class UserSteps(BaseSteps):
                 HTTPStatus.NOT_FOUND,
             ]),
         ).post(CreditRequest(accountId=account_id, amount=amount, termMonths=term_months))
+
+    def assert_transaction(
+            self,
+            user,
+            account_id: int,
+            transaction_type: str,
+            amount: float,
+            from_account_id: Optional[int] = None,
+            to_account_id: Optional[int] = None,
+            abs_amount: bool = False,
+    ) -> None:
+        account_transactions = self.get_transactions(user, account_id)
+
+        def _match(transaction) -> bool:
+            if transaction.type != transaction_type:
+                return False
+
+            actual_amount = float(transaction.amount)
+            expected_amount = float(amount)
+
+            if abs_amount:
+                if abs(actual_amount) != abs(expected_amount):
+                    return False
+            else:
+                if actual_amount != expected_amount:
+                    return False
+
+            if from_account_id is not None and getattr(transaction, "fromAccountId", None) != from_account_id:
+                return False
+            if to_account_id is not None and getattr(transaction, "toAccountId", None) != to_account_id:
+                return False
+
+            return True
+
+        assert any(_match(t) for t in account_transactions.transactions), [
+            (t.type, t.amount, getattr(t, "fromAccountId", None), getattr(t, "toAccountId", None))
+            for t in account_transactions.transactions
+        ]

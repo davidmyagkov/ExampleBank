@@ -38,3 +38,36 @@ class TestTransfer:
             user, foreign_acc.id, account.id, 500,
             expected_statuses=[HTTPStatus.FORBIDDEN, HTTPStatus.NOT_FOUND]
         )
+
+    def test_transfer_between_own_accounts(self, api_manager, create_user_request):
+        user = create_user_request
+
+        source_account = api_manager.user_steps.create_account(user)
+        target_account = api_manager.user_steps.create_account(user)
+
+        api_manager.user_steps.deposit(user, source_account.id, 2000)
+        api_manager.user_steps.transfer(user, source_account.id, target_account.id, 500)
+
+        source_account_transactions = api_manager.user_steps.get_transactions(user, source_account.id)
+        target_account_transactions = api_manager.user_steps.get_transactions(user, target_account.id)
+
+        assert source_account_transactions.balance == 1500
+        assert target_account_transactions.balance == 500
+
+        api_manager.user_steps.assert_transaction(
+            user=user,
+            account_id=source_account.id,
+            transaction_type="transfer_out",
+            amount=-500,  #списание в истории отрицательное
+            from_account_id=source_account.id,
+            to_account_id=target_account.id,
+        )
+
+        api_manager.user_steps.assert_transaction(
+            user=user,
+            account_id=target_account.id,
+            transaction_type="transfer_in",
+            amount=500,
+            from_account_id=source_account.id,
+            to_account_id=target_account.id,
+        )

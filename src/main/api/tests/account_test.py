@@ -8,5 +8,4 @@ class TestAccounts:
         assert account.balance == 0
 
     def test_create_only_two_accounts(self, api_manager, role_user_two_accounts):
-        user, _, _ = role_user_two_accounts
-        api_manager.user_steps.create_account_conflict(user)
+        api_manager.user_steps.create_account_conflict(role_user_two_accounts.user)
