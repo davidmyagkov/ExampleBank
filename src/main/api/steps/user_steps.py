@@ -144,7 +144,6 @@ class UserSteps(BaseSteps):
             to_account_id: int,
             amount: float,
     ) -> None:
-        # ACL: допустимо 403 или 404 (не палим существование чужого аккаунта)
         return self.transfer_fail(
             user=user,
             from_account_id=from_account_id,
@@ -247,40 +246,48 @@ class UserSteps(BaseSteps):
             ]),
         ).post(CreditRequest(accountId=account_id, amount=amount, termMonths=term_months))
 
-    def assert_transaction(
-            self,
-            user,
-            account_id: int,
-            transaction_type: str,
-            amount: float,
-            from_account_id: Optional[int] = None,
-            to_account_id: Optional[int] = None,
-            abs_amount: bool = False,
+    def assert_transaction_in_history(
+        self,
+        transactions_response,
+        transaction_type: str,
+        amount: float,
+        from_account_id: Optional[int] = None,
+        to_account_id: Optional[int] = None,
     ) -> None:
-        account_transactions = self.get_transactions(user, account_id)
 
-        def _match(transaction) -> bool:
-            if transaction.type != transaction_type:
+        def _match(t) -> bool:
+            if t.type != transaction_type:
+                return False
+            if float(t.amount) != float(amount):
                 return False
 
-            actual_amount = float(transaction.amount)
-            expected_amount = float(amount)
-
-            if abs_amount:
-                if abs(actual_amount) != abs(expected_amount):
-                    return False
-            else:
-                if actual_amount != expected_amount:
-                    return False
-
-            if from_account_id is not None and getattr(transaction, "fromAccountId", None) != from_account_id:
+            if from_account_id is not None and getattr(t, "fromAccountId", None) != from_account_id:
                 return False
-            if to_account_id is not None and getattr(transaction, "toAccountId", None) != to_account_id:
+            if to_account_id is not None and getattr(t, "toAccountId", None) != to_account_id:
                 return False
 
             return True
 
-        assert any(_match(t) for t in account_transactions.transactions), [
+        assert any(_match(t) for t in transactions_response.transactions), [
             (t.type, t.amount, getattr(t, "fromAccountId", None), getattr(t, "toAccountId", None))
-            for t in account_transactions.transactions
+            for t in transactions_response.transactions
         ]
+
+    def assert_transaction(
+        self,
+        user,
+        account_id: int,
+        transaction_type: str,
+        amount: float,
+        from_account_id: Optional[int] = None,
+        to_account_id: Optional[int] = None,
+    ) -> None:
+
+        history = self.get_transactions(user, account_id)
+        self.assert_transaction_in_history(
+            transactions_response=history,
+            transaction_type=transaction_type,
+            amount=amount,
+            from_account_id=from_account_id,
+            to_account_id=to_account_id,
+        )
